@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Testing / tooling
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Generated TraceCut data
+storage/audio/*
+storage/frames/*
+storage/output/*
+storage/clips/*
+storage/exports/*
+storage/media/*
+
+# Test media
+storage/test/*
+
+# Keep directory structure
+!storage/audio/.gitkeep
+!storage/frames/.gitkeep
+!storage/output/.gitkeep
+!storage/clips/.gitkeep
+!storage/exports/.gitkeep
+!storage/media/.gitkeep
+!storage/test/.gitkeep
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Packaging metadata
+*.egg-info/
+
+# Backup files
+*.bak
