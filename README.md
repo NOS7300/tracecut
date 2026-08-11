@@ -1,4 +1,4 @@
-# 🚀 TraceCut
+#  TraceCut
 
 An intelligent **Multimodal AI Video Analysis and Highlight Extraction System** that automatically understands long-form video and finds relevant sections using natural-language requests.
 
