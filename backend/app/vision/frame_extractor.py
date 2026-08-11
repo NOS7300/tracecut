@@ -1,6 +1,5 @@
 from pathlib import Path
-
-import cv2
+import subprocess
 
 from app.core.config import settings
 
@@ -20,74 +19,57 @@ class FrameExtractor:
                 f"Media file not found: {source}"
             )
 
+        if interval_seconds <= 0:
+            raise ValueError(
+                "interval_seconds must be greater than 0."
+            )
+
         settings.frames_dir.mkdir(
             parents=True,
             exist_ok=True,
         )
 
-        capture = cv2.VideoCapture(
-            str(source)
+        output_pattern = (
+            settings.frames_dir
+            / f"{source.stem}_%08d.jpg"
         )
 
-        if not capture.isOpened():
-            raise RuntimeError(
-                f"Could not open video: {source}"
-            )
+        command = [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            str(source),
+            "-vf",
+            f"fps=1/{interval_seconds}",
+            "-q:v",
+            "2",
+            "-y",
+            str(output_pattern),
+        ]
 
-        fps = capture.get(
-            cv2.CAP_PROP_FPS
+        subprocess.run(
+            command,
+            check=True,
         )
 
-        if fps <= 0:
-            capture.release()
-
-            raise RuntimeError(
-                "Unable to determine video FPS."
+        frame_paths = sorted(
+            settings.frames_dir.glob(
+                f"{source.stem}_*.jpg"
             )
-
-        frame_interval = max(
-            1,
-            int(fps * interval_seconds),
         )
 
         frames = []
 
-        frame_index = 0
+        for index, frame_path in enumerate(frame_paths):
+            timestamp = index * interval_seconds
 
-        while True:
-
-            success, frame = capture.read()
-
-            if not success:
-                break
-
-            if frame_index % frame_interval == 0:
-
-                timestamp = (
-                    frame_index / fps
-                )
-
-                output = (
-                    settings.frames_dir
-                    / f"{source.stem}_{timestamp:.3f}.jpg"
-                )
-
-                cv2.imwrite(
-                    str(output),
-                    frame,
-                    [
-                        cv2.IMWRITE_JPEG_QUALITY,
-                        85,
-                    ],
-                )
-
-                frames.append({
-                    "path": str(output),
+            frames.append(
+                {
+                    "path": str(frame_path),
                     "timestamp": timestamp,
-                })
-
-            frame_index += 1
-
-        capture.release()
+                }
+            )
 
         return frames

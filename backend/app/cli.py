@@ -7,6 +7,8 @@ from pathlib import Path
 from app.intelligence.timeline_builder import TimelineBuilder
 from app.intelligence.topic_detector import TopicDetector
 from app.intelligence.highlight_detector import HighlightDetector
+from app.intelligence.query_engine import QueryEngine
+from app.ingestion.service import MediaIngestionService
 from app.rendering.clip_planner import ClipPlanner
 from app.rendering.batch_renderer import BatchRenderer
 
@@ -50,6 +52,35 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     process.add_argument(
+        "--output",
+        type=Path,
+        default=Path("storage/output"),
+        help="Output directory.",
+    )
+
+    extract = subparsers.add_parser(
+    "extract",
+    help="Find and render a requested part of a video.",
+    )
+
+    extract.add_argument(
+        "video",
+        help="Input video file or URL.",
+    )
+
+    extract.add_argument(
+        "--request",
+        required=True,
+        help="Natural-language description of the desired section.",
+    )
+
+    extract.add_argument(
+        "--whisper-model",
+        default="small",
+        help="Whisper model to use (default: small).",
+    )
+
+    extract.add_argument(
         "--output",
         type=Path,
         default=Path("storage/output"),
@@ -282,7 +313,243 @@ def process_video(args: argparse.Namespace) -> int:
     print()
 
     return 0
+def extract_video(args: argparse.Namespace) -> int:
+    source = args.video
+    output_dir = args.output
 
+    output_dir.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    print("=" * 70)
+    print("TRACECUT EXTRACT")
+    print("=" * 70)
+    print()
+
+    # -------------------------------------------------
+    # Ingestion
+    # -------------------------------------------------
+
+    print("Ingesting media...")
+
+    ingestion = MediaIngestionService()
+
+    try:
+        if source.startswith(("http://", "https://")):
+            media = ingestion.ingest_url(source)
+        else:
+            media = ingestion.ingest_local_file(source)
+
+    except (RuntimeError, FileNotFoundError, ValueError) as exc:
+        print(
+            f"Error: {exc}",
+            file=sys.stderr,
+        )
+        return 1
+
+    video = Path(media["path"])
+
+    print(f"Video: {video}")
+
+    # -------------------------------------------------
+    # Audio
+    # -------------------------------------------------
+
+    print()
+    print("Extracting audio...")
+
+    from app.audio.extractor import AudioExtractor
+
+    audio_path = AudioExtractor().extract(video)
+
+    print(f"Audio: {audio_path}")
+
+    # -------------------------------------------------
+    # Frames
+    # -------------------------------------------------
+
+    print()
+    print("Extracting frames...")
+
+    from app.vision.frame_extractor import FrameExtractor
+
+    frame_extractor = FrameExtractor()
+
+    frame_extractor.extract(video)
+
+    frames_dir = Path("storage/frames")
+
+    frames = sorted(
+        frames_dir.glob(
+            f"{video.stem}_*.jpg"
+        )
+    )
+
+    if not frames:
+        print(
+            "Error: no frames were extracted.",
+            file=sys.stderr,
+        )
+        return 1
+
+    print(f"Frames: {len(frames)}")
+
+    # -------------------------------------------------
+    # Timeline
+    # -------------------------------------------------
+
+    print()
+    print("Building multimodal timeline...")
+
+    timeline = TimelineBuilder(
+        whisper_model=args.whisper_model,
+    ).build(
+        audio_path,
+        frames,
+    )
+
+    print(
+        f"Timeline events: {len(timeline)}"
+    )
+
+    # -------------------------------------------------
+    # Topics
+    # -------------------------------------------------
+
+    print()
+    print("Detecting topics...")
+
+    topics = TopicDetector().detect(
+        timeline
+    )
+
+    print(
+        f"Topics: {len(topics)}"
+    )
+
+    # -------------------------------------------------
+    # Query
+    # -------------------------------------------------
+
+    print()
+    print("Searching requested section...")
+
+    print(
+        f"Request: {args.request}"
+    )
+
+    matches = QueryEngine().search(
+        timeline,
+        args.request,
+        topics,
+        limit=5,
+    )
+
+    if not matches:
+        print(
+            "No matching section found.",
+            file=sys.stderr,
+        )
+        return 1
+
+    best = matches[0]
+
+    print()
+    print(
+        f"Best match: "
+        f"{best.start:.2f}s -> "
+        f"{best.end:.2f}s"
+    )
+
+    print(
+        f"Score: {best.score:.2f}"
+    )
+
+    if best.topic:
+        print(
+            f"Topic: {best.topic}"
+        )
+
+    print(
+        f"Text: {best.text}"
+    )
+
+    # -------------------------------------------------
+    # Convert query match into a clip
+    # -------------------------------------------------
+
+    print()
+    print("Planning clip...")
+
+    from app.rendering.clip_planner import ClipPlanner
+
+    planner = ClipPlanner()
+
+    from app.intelligence.highlight_detector import Highlight
+
+    highlight = Highlight(
+        start=best.start,
+        end=best.end,
+        score=best.score,
+        topic=best.topic or "Requested Section",
+        text=best.text,
+    )
+
+    plans = planner.plan(
+        [highlight]
+    )
+
+    if not plans:
+        print(
+            "Could not create clip plan.",
+            file=sys.stderr,
+        )
+        return 1
+
+    # -------------------------------------------------
+    # Rendering
+    # -------------------------------------------------
+
+    print()
+    print("Rendering requested section...")
+
+    renderer = BatchRenderer(
+        output_dir=output_dir,
+    )
+
+    results = renderer.render(
+        video,
+        plans,
+    )
+
+    if not results:
+        print(
+            "Rendering failed.",
+            file=sys.stderr,
+        )
+        return 1
+
+    metadata = renderer.save_metadata(
+        results
+    )
+
+    print()
+    print("=" * 70)
+    print("TRACE CUT EXTRACT COMPLETE")
+    print("=" * 70)
+    print()
+
+    for result in results:
+        print(
+            f"Output: {result['output']}"
+        )
+
+    print(
+        f"Metadata: {metadata}"
+    )
+
+    return 0
 
 def main() -> int:
     parser = build_parser()
@@ -291,6 +558,9 @@ def main() -> int:
 
     if args.command == "process":
         return process_video(args)
+
+    if args.command == "extract":
+        return extract_video(args)
 
     parser.print_help()
 

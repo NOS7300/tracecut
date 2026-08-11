@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import yt_dlp
+from yt_dlp.utils import DownloadError
 
 
 def download_media(
@@ -24,16 +25,24 @@ def download_media(
         "noplaylist": True,
     }
 
-    with yt_dlp.YoutubeDL(options) as downloader:
+    try:
+        with yt_dlp.YoutubeDL(options) as downloader:
 
-        info = downloader.extract_info(
-            url,
-            download=True,
-        )
+            info = downloader.extract_info(
+                url,
+                download=True,
+            )
 
-        prepared = Path(
-            downloader.prepare_filename(info)
-        )
+            prepared = Path(
+                downloader.prepare_filename(info)
+            )
+
+    except DownloadError as exc:
+        raise RuntimeError(
+            f"Could not download media from URL:\n"
+            f"{url}\n\n"
+            f"Reason: {exc}"
+        ) from exc
 
     merged = prepared.with_suffix(".mp4")
 

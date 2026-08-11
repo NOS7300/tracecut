@@ -13,6 +13,7 @@ dependencies = [
     "pytesseract",
     "numpy",
     "openai-whisper",
+    "yt-dlp",
 ]
 
 [project.scripts]
