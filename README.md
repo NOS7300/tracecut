@@ -1,25 +1,32 @@
 # TraceCut
 
-TraceCut is a multimodal AI video analysis system that automatically analyzes long-form video and identifies meaningful highlights.
+TraceCut is a multimodal AI video analysis and highlight extraction system.
+
+It combines speech transcription, computer vision, OCR, topic detection, semantic search, and GPU-accelerated video rendering to find meaningful sections of long-form video.
 
 ## Pipeline
 
-Video → Audio → Whisper → Vision → OCR → Multimodal Timeline → Topic Detection → Highlight Detection → Clip Planning → GPU Rendering
-
-## Current Status
-
-- [x] Audio extraction
-- [x] Whisper transcription
-- [x] Frame extraction
-- [x] Scene detection
-- [x] OCR
-- [x] Multimodal timeline
-- [x] Topic detection
-- [x] Highlight detection
-- [x] Clip planning
-- [x] Batch rendering
-- [x] NVIDIA NVENC rendering
-- [x] JSON highlight metadata
-- [ ] CLI
-- [ ] Automated tests
-- [ ] Final documentation
+```text
+Video / URL
+    ↓
+Media Ingestion
+    ↓
+Audio Extraction
+    ↓
+Whisper Transcription
+    ↓
+Frame Extraction
+    ↓
+Scene Detection + OCR
+    ↓
+Multimodal Timeline
+    ↓
+Topic Detection
+    ↓
+Highlight Detection / Semantic Search
+    ↓
+Clip Planning
+    ↓
+NVIDIA NVENC Rendering
+    ↓
+MP4 + JSON Metadata
